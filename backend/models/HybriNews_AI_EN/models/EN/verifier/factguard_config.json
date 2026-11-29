@@ -1,0 +1,33 @@
+{
+  "mode": "minimal",
+  "entail": 0.6,
+  "contra": 0.25,
+  "strong_contra": 0.85,
+  "relevance": 0.6,
+  "allow_beam": false,
+  "allow_extractive_fallback": false,
+  "allow_recovery": true,
+  "span_repair_types": [
+    "person",
+    "location",
+    "organization",
+    "temporal",
+    "semantic"
+  ],
+  "span_min_entail": 0.85,
+  "span_max_contra": 0.1,
+  "span_min_context_words": 4,
+  "span_max_words": 8,
+  "max_growth": 18,
+  "max_add_tokens": 18,
+  "max_copy_growth": 0.02,
+  "max_density_growth": 0.5,
+  "recovery_min_related": 0.3,
+  "recovery_max_overlap": 0.75,
+  "recovery_pool": 6,
+  "joint_top_k": 3,
+  "adaptive_final": true,
+  "caution_min_entail": 0.45,
+  "caution_max_contra": 0.1,
+  "caution_min_relevance": 0.4
+}

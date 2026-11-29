@@ -1,0 +1,135 @@
+{
+  "model_version": "hybrinews-en-c3-v3-adaptive-07cf42c31feb-v1",
+  "language": "en",
+  "method": "C3",
+  "h7": {
+    "family": "H7",
+    "weights": [
+      0.2,
+      0.6,
+      0.2
+    ],
+    "mmr_lambda": null,
+    "budget": 768
+  },
+  "extractor": {
+    "gte": "Alibaba-NLP/gte-modernbert-base",
+    "gte_revision": "e7f32e3c00f91d699e8c43b53106206bcc72bb22",
+    "embed_max": 8192,
+    "pyramid_alpha": 3.0,
+    "pyramid_floor": 0.2,
+    "k1": 1.5,
+    "b": 0.75,
+    "query_k": 15
+  },
+  "generation": {
+    "max_new_tokens": 142,
+    "min_new_tokens": 1,
+    "do_sample": false,
+    "use_cache": true,
+    "num_beams": 4,
+    "length_penalty": 1.0,
+    "no_repeat_ngram_size": 3,
+    "early_stopping": true
+  },
+  "factguard": {
+    "mode": "minimal",
+    "entail": 0.6,
+    "contra": 0.25,
+    "strong_contra": 0.85,
+    "relevance": 0.6,
+    "allow_beam": false,
+    "allow_extractive_fallback": false,
+    "allow_recovery": true,
+    "span_repair_types": [
+      "person",
+      "location",
+      "organization",
+      "temporal",
+      "semantic"
+    ],
+    "span_min_entail": 0.85,
+    "span_max_contra": 0.1,
+    "span_min_context_words": 4,
+    "span_max_words": 8,
+    "max_growth": 18,
+    "max_add_tokens": 18,
+    "max_copy_growth": 0.02,
+    "max_density_growth": 0.5,
+    "recovery_min_related": 0.3,
+    "recovery_max_overlap": 0.75,
+    "recovery_pool": 6,
+    "joint_top_k": 3,
+    "adaptive_final": true,
+    "caution_min_entail": 0.45,
+    "caution_max_contra": 0.1,
+    "caution_min_relevance": 0.4
+  },
+  "feedback": {
+    "max_rounds": 2,
+    "source_scan": 32,
+    "target_pool": 6,
+    "target_max_tokens": 55,
+    "max_growth": 18,
+    "max_copy_growth": 0.02,
+    "max_density_growth": 0.5,
+    "max_redundancy_growth": 0.01,
+    "alternative_beams": 4,
+    "alternative_length_penalty": 1.15,
+    "alternative_candidates": 2,
+    "minimum_topic_overlap": 0.2,
+    "minimum_claim_overlap": 0.4,
+    "minimum_content_words": 4,
+    "atomic_target_max_tokens": 28,
+    "corrective_scan": 4,
+    "salience_scan": 6,
+    "semantic_match_entail": 0.85
+  },
+  "enabled_routes": [
+    "evidence",
+    "generation"
+  ],
+  "verification_runtime": {
+    "top_k": 5,
+    "nli_batch": 32,
+    "max_tokens": 142,
+    "expand_k": 12,
+    "expand_radius": 3,
+    "nli_repo": "cross-encoder/nli-deberta-v3-base",
+    "nli_revision": "6c749ce3425cd33b46d187e45b92bbf96ee12ec7"
+  },
+  "required_packages": {
+    "transformers": "4.57.6",
+    "spacy": "3.8.18",
+    "scikit-learn": "1.6.1",
+    "numpy": "2.4.6",
+    "tokenizers": "0.22.2",
+    "huggingface-hub": "0.36.2",
+    "sentencepiece": "0.2.2",
+    "protobuf": "6.33.6",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "rouge-score": "0.1.2"
+  },
+  "provenance": {
+    "training_run": "71ffbb14397a",
+    "best_epoch": 3,
+    "checkpoint_sha256": "ac0b35727bb0a7b4a13a758048645021bf10c9b85d8aa79d62e21a11287dd44d",
+    "idf_sha256": "b239d20cf3ac018c7c470f5dfd9f818f13dba0ed4ec287746fe306aabeaefb34",
+    "evaluation_run": "07cf42c31feb",
+    "evaluation_id": "5f64f445acb6",
+    "evaluation_n": 400,
+    "evaluation_smoke": false,
+    "human_audit_scored": false,
+    "local_pass": false,
+    "feedback_pass": false,
+    "research_recommendation": "B0",
+    "deployment_approved": false,
+    "user_selected_demo_method": "C3",
+    "prior_nb11_missing": [
+      "00b7242f66c1"
+    ],
+    "runtime_torch": "2.14.1+cu130",
+    "runtime_python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]"
+  }
+}

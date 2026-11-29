@@ -1,0 +1,40 @@
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;450;500;550;600;650;700;750;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Be Vietnam Pro", sans-serif;
+}
+
+@layer base {
+  :root {
+    @apply bg-[#f8faf9] font-sans text-[14px] font-normal text-[#202e30] antialiased;
+    font-synthesis: none;
+  }
+
+  /* Keep the original browser line height and heading weight after Preflight. */
+  body { line-height: normal; }
+  h2, h3 { font-weight: bold; }
+  button, input, a { -webkit-tap-highlight-color: transparent; }
+  button, a { touch-action: manipulation; }
+  button { cursor: pointer; }
+  button svg { flex-shrink: 0; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+    @apply outline-[3px] outline-offset-[4px] outline-[#3aaf98];
+    outline-style: solid;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { transition: none !important; animation: none !important; }
+  }
+}
+
+.skeleton {
+  background: linear-gradient(100deg, #e8efeb 20%, #f5f8f6 45%, #e8efeb 70%);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}

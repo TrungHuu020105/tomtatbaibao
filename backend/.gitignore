@@ -1,0 +1,25 @@
+# Virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Model weights
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+
+# Environment variables
+.env
+
+# Compressed files
+*.zip
+*.rar
+*.7z
+
+# Logs
+*.log

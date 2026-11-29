@@ -1,0 +1,20 @@
+{
+  "max_rounds": 2,
+  "source_scan": 32,
+  "target_pool": 6,
+  "target_max_tokens": 55,
+  "max_growth": 18,
+  "max_copy_growth": 0.02,
+  "max_density_growth": 0.5,
+  "max_redundancy_growth": 0.01,
+  "alternative_beams": 4,
+  "alternative_length_penalty": 1.15,
+  "alternative_candidates": 2,
+  "minimum_topic_overlap": 0.2,
+  "minimum_claim_overlap": 0.4,
+  "minimum_content_words": 4,
+  "atomic_target_max_tokens": 28,
+  "corrective_scan": 4,
+  "salience_scan": 6,
+  "semantic_match_entail": 0.85
+}

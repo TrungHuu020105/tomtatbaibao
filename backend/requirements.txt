@@ -1,0 +1,24 @@
+fastapi
+uvicorn[standard]
+feedparser
+requests
+trafilatura
+psycopg[binary]>=3.2,<4
+python-dotenv>=1,<2
+# .\.venv\Scripts\Activate.ps1
+# cd .\backend
+# $env:HYBRINEWS_DEVICE = "cpu"
+# $env:OMP_NUM_THREADS = "4"
+# ..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+torch>=2.6
+transformers==4.57.6
+spacy==3.8.18
+scikit-learn==1.6.1
+numpy==2.4.6
+tokenizers==0.22.2
+huggingface-hub==0.36.2
+sentencepiece==0.2.2
+protobuf==6.33.6
+accelerate==1.15.0
+safetensors==0.8.0
+rouge-score==0.1.2
