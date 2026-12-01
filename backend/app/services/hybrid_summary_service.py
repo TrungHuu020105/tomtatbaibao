@@ -31,7 +31,7 @@ class HybridSummaryService:
         if not (BUNDLE_DIR / "manifest.json").is_file():
             raise ModelUnavailableError("HybriNews bundle missing in models/HybriNews_AI_EN.")
         try:
-            from models.HybriNews_AI_EN.ai_engine import HybriNewsPipeline
+            from app.services.english_summary_pipeline import EnglishSummaryPipeline
 
             device = os.getenv("HYBRINEWS_DEVICE", "auto")
             if device == "auto":
@@ -39,7 +39,7 @@ class HybridSummaryService:
 
                 supports_bf16 = cuda.is_available() and cuda.is_bf16_supported(including_emulation=False)
                 device = "cuda" if supports_bf16 else "cpu"
-            self._engine = HybriNewsPipeline(
+            self._engine = EnglishSummaryPipeline(
                 bundle=BUNDLE_DIR, language="en", device=device,
                 verify=True, gen_batch=1, chunk_size=1,
             )
@@ -60,23 +60,25 @@ class HybridSummaryService:
             except ValueError as exc:
                 raise ArticleTooLongError(str(exc)) from exc
             status = result["verification_status"]
-            if status not in {"VERIFIED", "USABLE_WITH_CAUTION", "REVIEW_REQUIRED"}:
+            if status not in {"VERIFIED", "USABLE_WITH_CAUTION", "FALLBACK"}:
                 raise SummaryGenerationError("Unknown pipeline verification status")
-            summary = "" if status == "REVIEW_REQUIRED" else result["final_summary"]
+            summary = result["final_summary"]
+            if not summary.strip():
+                raise SummaryGenerationError("Pipeline returned an empty final summary")
             if status == "VERIFIED" and (
-                not summary.strip() or not result["internal_gate_pass"]
+                not result["internal_gate_pass"]
                 or not result["final_verification"]["passed"]
                 or not result["final_quality"]["ok"]
             ):
                 raise SummaryGenerationError("Pipeline returned an invalid final summary")
             notice = None
-            if status == "USABLE_WITH_CAUTION":
+            if status in {"USABLE_WITH_CAUTION", "FALLBACK"}:
                 notice = result["notice"]
                 if (
-                    not summary.strip() or not notice.strip()
+                    not notice.strip()
                     or not result["display_eligible"] or not result["display_requires_notice"]
                 ):
-                    raise SummaryGenerationError("Pipeline returned a caution summary without valid display information")
+                    raise SummaryGenerationError("Pipeline returned a summary without valid display information")
             return {
                 "summary": summary, "final_summary": summary, "language": "en",
                 "verification_status": status, "model_version": result["model_version"],

@@ -10,27 +10,48 @@ const fieldLabels: Record<string, string> = {
   before: "Trước", after: "Sau", supported: "Có căn cứ", score: "Điểm", sentence: "Câu văn",
 };
 
+function detailValue(value: unknown): ReactNode {
+  if (value == null) return "—";
+  if (typeof value === "boolean") return value ? "Có" : "Không";
+  if (Array.isArray(value)) return <ul className="space-y-2">
+    {value.map((item, index) => <li key={index}>{detailValue(item)}</li>)}
+  </ul>;
+  if (typeof value === "object") return <dl className="space-y-2">
+    {Object.entries(value).map(([key, item]) => <div key={key}>
+      <dt className="text-xs font-semibold text-[#75877b]">{fieldLabels[key] ?? key.replaceAll("_", " ")}</dt>
+      <dd className="mt-1 whitespace-pre-wrap break-words">{detailValue(item)}</dd>
+    </div>)}
+  </dl>;
+  return String(value);
+}
+
 function Claim({ claim, index }: { claim: Record<string, unknown>; index: number }) {
-  const supported = claim.status === "supported";
-  const verdict = supported ? "Có dẫn chứng hỗ trợ" : claim.status === "contradicted" ? "Mâu thuẫn với nội dung gốc" : "Cần kiểm tra thêm";
+  const status = typeof claim.status === "string" ? claim.status.toLowerCase() : "";
+  const supported = status === "supported";
+  const supportedLabel = claim.reason === "exact_source_sentence" ? "Trùng nguyên văn với bài gốc" : "Có dẫn chứng hỗ trợ";
+  const verdict = supported ? supportedLabel : status === "contradicted" ? "Mâu thuẫn với nội dung gốc" : "Cần kiểm tra thêm";
+  const best = claim.best as { premise?: unknown; missing?: unknown } | undefined;
+  const premise = claim.premise ?? best?.premise;
+  const missing = claim.missing ?? best?.missing;
   return <li className="min-w-0 rounded-xl border border-[#e1e9e3] p-5 text-sm leading-7">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h4 className="font-semibold">Nhận định {index + 1}</h4>
       <span className={`rounded-md px-2 py-1 text-xs font-medium ${supported ? "bg-[#edf5ef] text-[#187c69]" : "bg-amber-50 text-amber-800"}`}>{verdict}</span>
     </div>
     <p className="whitespace-pre-wrap break-words text-[#365346]">{typeof claim.claim === "string" ? claim.claim : "API chưa cung cấp nội dung nhận định."}</p>
-    {typeof claim.premise === "string" && claim.premise && <blockquote className="mt-4 border-l-2 border-[#b7cfc0] pl-4"><p className="mb-1 text-xs font-semibold text-[#75877b]">Đoạn gốc đối chiếu</p><p className="whitespace-pre-wrap break-words">{claim.premise}</p></blockquote>}
-    {Array.isArray(claim.conflicts) && claim.conflicts.length > 0 && <div className="mt-3"><h5 className="font-semibold text-amber-800">Điểm mâu thuẫn</h5>{detailValue(claim.conflicts)}</div>}
-    {claim.missing != null && typeof claim.missing === "object" && Object.keys(claim.missing).length > 0 && <div className="mt-3"><h5 className="font-semibold text-amber-800">Thông tin thiếu căn cứ</h5>{detailValue(claim.missing)}</div>}
+    {typeof premise === "string" && premise && <blockquote className="mt-4 border-l-2 border-[#b7cfc0] pl-4">
+      <p className="mb-1 text-xs font-semibold text-[#75877b]">Đoạn gốc đối chiếu</p>
+      <p className="whitespace-pre-wrap break-words">{premise}</p>
+    </blockquote>}
+    {Array.isArray(claim.conflicts) && claim.conflicts.length > 0 && <div className="mt-3">
+      <h5 className="font-semibold text-amber-800">Điểm mâu thuẫn</h5>
+      {detailValue(claim.conflicts)}
+    </div>}
+    {missing != null && typeof missing === "object" && Object.keys(missing).length > 0 && <div className="mt-3">
+      <h5 className="font-semibold text-amber-800">Thông tin thiếu căn cứ</h5>
+      {detailValue(missing)}
+    </div>}
   </li>;
-}
-
-function detailValue(value: unknown): ReactNode {
-  if (value == null) return "—";
-  if (typeof value === "boolean") return value ? "Có" : "Không";
-  if (Array.isArray(value)) return <ul className="space-y-2">{value.map((item, index) => <li key={index}>{detailValue(item)}</li>)}</ul>;
-  if (typeof value === "object") return <dl className="space-y-2">{Object.entries(value).map(([key, item]) => <div key={key}><dt className="text-xs font-semibold text-[#75877b]">{fieldLabels[key] ?? key.replaceAll("_", " ")}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{detailValue(item)}</dd></div>)}</dl>;
-  return String(value);
 }
 
 type SummaryLanguage = SummaryResult["language"];
@@ -98,9 +119,6 @@ export default function SummaryWorkspace({ article }: { article?: SavedSummaryIn
     }
   }
 
-  const status = result?.verification_status;
-  const statusText = status === "VERIFIED" ? "Đã xác minh" : status === "FALLBACK" ? "Đã dùng bản tóm tắt dự phòng" : status === "REVIEW_REQUIRED" ? "Cần kiểm tra lại" : "Chưa có kết quả xác minh";
-
   return <>
     <div className="grid items-start gap-6 min-[900px]:grid-cols-2">
       <form onSubmit={handleSubmit} className={`${panel} min-w-0`}>
@@ -109,11 +127,10 @@ export default function SummaryWorkspace({ article }: { article?: SavedSummaryIn
           {!article && <button type="button" className={secondaryButton} disabled={loading || !content} onClick={() => { changeContent(""); inputRef.current?.focus(); }}>Xóa nội dung</button>}
         </div>
         <label htmlFor={`${fieldId}-language`} className="mb-2 block text-sm font-medium">Ngôn ngữ bài viết</label>
-        <select id={`${fieldId}-language`} value={language} disabled={loading} onChange={(event) => { setLanguage(event.target.value as SummaryLanguage); resetFeedback(); }} className="w-full rounded-lg border border-[#dce5de] bg-white px-3 py-3" aria-describedby={`${fieldId}-language-hint`}>
-          <option value="en">Tiếng Anh · Có đối chiếu</option>
+        <select id={`${fieldId}-language`} value={language} disabled={loading} onChange={(event) => { setLanguage(event.target.value as SummaryLanguage); resetFeedback(); }} className="mb-5 w-full rounded-lg border border-[#dce5de] bg-white px-3 py-3">
+          <option value="en">Tiếng Anh</option>
           <option value="vi">Tiếng Việt</option>
         </select>
-        <p id={`${fieldId}-language-hint`} className="mb-5 mt-2 text-xs leading-6 text-[#75877b]">{language === "en" ? "Tạo bản tóm tắt tiếng Anh kèm dẫn chứng và kết quả xác minh." : "Tạo bản tóm tắt tiếng Việt. API hiện chưa hỗ trợ đối chiếu cho tiếng Việt."}</p>
         <textarea
           ref={inputRef}
           id={`${fieldId}-content`}
@@ -138,22 +155,33 @@ export default function SummaryWorkspace({ article }: { article?: SavedSummaryIn
           <h2 id={`${fieldId}-result`} className="text-lg font-semibold">Bản tóm tắt</h2>
           {!loading && result?.summary && <button type="button" className={secondaryButton} onClick={() => void copySummary()}>Sao chép</button>}
         </div>
-        {loading ? <div role="status" className="rounded-xl bg-[#edf5ef] p-6 leading-7 text-[#517762]">{language === "en" ? "AI đang tóm tắt và đối chiếu các nhận định với nội dung gốc…" : "AI đang đọc nội dung và tổng hợp những ý chính…"}</div>
+        {loading ? <div role="status" className="rounded-xl bg-[#edf5ef] p-6 leading-7 text-[#517762]">Đang tạo tóm tắt…</div>
           : error ? <p role="alert" className="rounded-xl bg-red-50 p-5 leading-7 text-red-800">{error}</p>
-          : result ? <>
-            <p role="status" className={`mb-5 rounded-lg px-3 py-2 text-sm font-medium ${status === "VERIFIED" ? "bg-[#edf5ef] text-[#187c69]" : "bg-amber-50 text-amber-800"}`}>{statusText}</p>
-            {status === "REVIEW_REQUIRED" ? <p className="leading-8 text-[#365346]">API chưa xác minh được bản tóm tắt nên chưa trả nội dung. Hãy kiểm tra các dẫn chứng bên dưới và thử lại với văn bản rõ ràng, đầy đủ hơn.</p> : <p className="whitespace-pre-wrap break-words leading-8 text-[#365346]">{result.summary}</p>}
-            <p className="mt-6 border-t border-[#e7ecea] pt-4 text-xs leading-6 text-[#75877b]">Nội dung do AI tạo. Hãy kiểm tra lại văn bản gốc khi cần thông tin chính xác.</p>
-          </> : <div className="flex min-h-[340px] flex-col items-center justify-center rounded-xl border border-dashed border-[#dce5de] px-6 text-center text-[#75877b]"><span className="mb-4 rounded-2xl bg-[#edf5ef] p-4 text-[#218770]"><Icon name="spark" size={28} /></span><h3 className="mb-2 text-base text-[#365346]">Những ý chính sẽ xuất hiện ở đây</h3><p className="text-sm leading-7">{article ? (content.trim() ? "Chọn ngôn ngữ và nhấn “Tạo tóm tắt” để lưu kết quả cho bài này." : "Bài này cần có nội dung gốc để tạo tóm tắt.") : "Chọn ngôn ngữ, dán nội dung và nhấn “Tạo tóm tắt”."}</p></div>}
+          : result?.summary ? <p className="whitespace-pre-wrap break-words leading-8 text-[#365346]">{result.summary}</p>
+          : result ? <p role="status" className="leading-8 text-[#365346]">Chưa có bản tóm tắt.</p>
+          : <div className="flex min-h-[340px] flex-col items-center justify-center rounded-xl border border-dashed border-[#dce5de] px-6 text-center text-[#75877b]"><span className="mb-4 rounded-2xl bg-[#edf5ef] p-4 text-[#218770]"><Icon name="spark" size={28} /></span><h3 className="mb-2 text-base text-[#365346]">Những ý chính sẽ xuất hiện ở đây</h3><p className="text-sm leading-7">{article ? (content.trim() ? "Chọn ngôn ngữ và nhấn “Tạo tóm tắt” để lưu kết quả cho bài này." : "Bài này cần có nội dung gốc để tạo tóm tắt.") : "Chọn ngôn ngữ, dán nội dung và nhấn “Tạo tóm tắt”."}</p></div>}
         <p role="status" className="mt-3 text-sm leading-6 text-[#517762]">{copyStatus}</p>
       </section>
     </div>
-    {result && !loading && <section aria-labelledby={`${fieldId}-comparison`} className={`${panel} mt-6`}>
+    {result && !loading && !error && <section aria-labelledby={`${fieldId}-comparison`} className={`${panel} mt-6`}>
       <h2 id={`${fieldId}-comparison`} className="text-lg font-semibold">Đối chiếu với nội dung gốc</h2>
-      <p className="mt-2 text-sm leading-7 text-[#75877b]">Dẫn chứng và kết quả kiểm tra do API trả về cho bài viết này.</p>
-      {result.evidence?.trim() ? <div className="mt-5 rounded-xl bg-[#f3f7f4] p-5"><h3 className="mb-3 font-semibold">Dẫn chứng từ bài viết</h3><p className="whitespace-pre-wrap break-words leading-8 text-[#365346]">{result.evidence}</p></div> : <p className="mt-5 text-sm text-[#75877b]">API chưa trả về dẫn chứng đối chiếu.</p>}
-      {!!result.claims?.length && <div className="mt-6"><h3 className="mb-3 font-semibold">Các nhận định được kiểm tra ({result.claims.length})</h3><ol className="grid gap-4 min-[900px]:grid-cols-2">{result.claims.map((claim, index) => <Claim key={index} claim={claim} index={index} />)}</ol></div>}
-      {!!result.edits?.length && <details className="mt-6"><summary className="cursor-pointer font-semibold text-[#187c69]">Chỉnh sửa sau đối chiếu ({result.edits.length})</summary><ol className="mt-4 space-y-4">{result.edits.map((edit, index) => <li key={index} className="rounded-xl border border-[#e1e9e3] p-4 text-sm leading-7">{detailValue(edit)}</li>)}</ol></details>}
+      {result.notice && <p className="mt-2 text-sm leading-7 text-[#75877b]">{result.notice}</p>}
+      {result.evidence?.trim() ? <div className="mt-5 rounded-xl bg-[#f3f7f4] p-5">
+        <h3 className="mb-3 font-semibold">Dẫn chứng từ bài viết</h3>
+        <p className="whitespace-pre-wrap break-words leading-8 text-[#365346]">{result.evidence}</p>
+      </div> : <p className="mt-5 text-sm text-[#75877b]">API chưa trả về dẫn chứng đối chiếu.</p>}
+      {!!result.claims?.length && <div className="mt-6">
+        <h3 className="mb-3 font-semibold">Các nhận định được kiểm tra ({result.claims.length})</h3>
+        <ol className="grid gap-4 min-[900px]:grid-cols-2">
+          {result.claims.map((claim, index) => <Claim key={index} claim={claim} index={index} />)}
+        </ol>
+      </div>}
+      {!!result.edits?.length && <details className="mt-6">
+        <summary className="cursor-pointer font-semibold text-[#187c69]">Chỉnh sửa sau đối chiếu ({result.edits.length})</summary>
+        <ol className="mt-4 space-y-4">
+          {result.edits.map((edit, index) => <li key={index} className="rounded-xl border border-[#e1e9e3] p-4 text-sm leading-7">{detailValue(edit)}</li>)}
+        </ol>
+      </details>}
     </section>}
   </>;
 }

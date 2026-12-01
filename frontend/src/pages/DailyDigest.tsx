@@ -5,7 +5,7 @@ import { DigestSkeleton } from "../components/Skeleton";
 import ArticleSummary from "../components/ArticleSummary";
 export default function DailyDigest() {
   const [, setParams] = useSearchParams();
-  const { articles: daily, loading, error, date } = useNews();
+  const { articles: daily, loading, error, date, failedSources, retry } = useNews();
   return (
     <>
       <PageHeading
@@ -28,6 +28,9 @@ export default function DailyDigest() {
         <span>{new Set(daily.map((a) => a.category)).size} chủ đề</span>
         <span>{new Set(daily.map((a) => a.source)).size} nguồn</span>
       </div>
+      {!!failedSources.length && <p role="alert" className="text-sm text-red-800">
+        Chưa tải được tin từ {failedSources.join(", ")}. <button type="button" className="underline" onClick={retry}>Thử lại</button>
+      </p>}
       <section className="[&_article]:my-[18px] [&_article]:flex [&_article]:gap-[25px] [&_article]:rounded-[12px] [&_article]:border [&_article]:border-[#e1e9e3] [&_article]:bg-white [&_article]:p-[25px] [&_h2]:my-[9px] [&_h2]:text-[21px] [&_h2]:leading-[1.6] [&_p]:mb-[12px] [&_p]:leading-[1.9] [&_p]:text-[#75877b] [&_a]:text-[#285e47] max-[760px]:[&_article]:gap-[15px] max-[760px]:[&_article]:p-[20px] max-[760px]:[&_h2]:text-[18px] max-[760px]:[&_p]:text-[12px]">
         {loading ? <DigestSkeleton /> : daily.length ? (
           daily.map((a, i) => (
@@ -35,7 +38,7 @@ export default function DailyDigest() {
               <span className="text-[20px] leading-[1.5] font-[450] text-[#a3bba9]">0{i + 1}</span>
               <div>
                 <span className="text-[9px] font-semibold text-[#2b8b73]">
-                  {a.category} · {a.time}
+                  {a.source} · {a.category} · {a.time}
                 </span>
                 <h2>
                   <Link to={`/articles/${encodeURIComponent(a.id)}`}>{a.title}</Link>

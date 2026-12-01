@@ -1,4 +1,8 @@
+from datetime import timedelta, timezone
 from enum import Enum
+
+
+VIETNAM_TIMEZONE = timezone(timedelta(hours=7))
 
 
 class NewsSource(str, Enum):
@@ -20,18 +24,21 @@ COMMON_CATEGORIES = {
 SOURCES = {
     NewsSource.bbc: {
         "name": "BBC News",
+        "summary_language": "en",
         "categories": {"news": "News"},
         "default_category": "news",
         "rss_urls": {"news": "https://feeds.bbci.co.uk/news/rss.xml"},
     },
     NewsSource.theguardian: {
         "name": "The Guardian",
+        "summary_language": "en",
         "categories": {"world": "World"},
         "default_category": "world",
         "rss_urls": {"world": "https://www.theguardian.com/world/rss"},
     },
     NewsSource.vnexpress: {
         "name": "VnExpress",
+        "summary_language": "vi",
         "base_url": "https://vnexpress.net/rss/",
         "categories": {
             "tin-moi-nhat": "Tin mới nhất", "tin-noi-bat": "Tin nổi bật", **COMMON_CATEGORIES,
@@ -43,6 +50,7 @@ SOURCES = {
     },
     NewsSource.thanhnien: {
         "name": "Thanh Niên",
+        "summary_language": "vi",
         "base_url": "https://thanhnien.vn/rss/",
         "categories": {
             "home": "Trang chủ", **COMMON_CATEGORIES,

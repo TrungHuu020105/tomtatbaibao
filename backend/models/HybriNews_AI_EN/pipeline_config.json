@@ -1,5 +1,5 @@
 {
-  "model_version": "hybrinews-en-c3-v3-adaptive-07cf42c31feb-v1",
+  "model_version": "hybrinews-en-c3-v3-adaptive-07cf42c31feb-v3.1",
   "language": "en",
   "method": "C3",
   "h7": {
@@ -11,6 +11,11 @@
     ],
     "mmr_lambda": null,
     "budget": 768
+  },
+  "lead_coverage": {
+    "lead_sentences": 3,
+    "context_sentences": 7,
+    "max_lead_tokens": 55
   },
   "extractor": {
     "gte": "Alibaba-NLP/gte-modernbert-base",

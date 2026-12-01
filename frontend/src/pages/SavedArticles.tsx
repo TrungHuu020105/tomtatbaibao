@@ -1,19 +1,18 @@
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { archiveQuery, archiveQueryKey, importCachedArticles, savedArticleQuery, scanArticles, summarizeSavedArticle } from "../api/archive";
+import { Link } from "react-router-dom";
+import { archiveQuery, archiveQueryKey, importCachedArticles, savedArticleQueryKey, scanArticles } from "../api/archive";
 import { safeUrl } from "../api/articles";
 import { sourcesQuery } from "../api/queries";
+import ArticleSummaryPreview from "../components/ArticleSummaryPreview";
 import Icon from "../components/Icon";
 import PageHeading from "../components/PageHeading";
-import SummaryWorkspace from "../components/SummaryWorkspace";
 import { useNews } from "../context/NewsContext";
-import { readStorage, writeStorage } from "../utils/storage";
 
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const fieldClass = "min-h-11 w-full rounded-lg border border-[#dce5de] bg-white px-3 py-2 text-sm text-[#294b3b] disabled:opacity-50";
 const secondaryButton = "rounded-lg border border-[#dce5de] bg-white px-4 py-2 text-sm font-medium text-[#177c69] hover:bg-[#edf5ef] disabled:cursor-default disabled:opacity-50";
 const panel = "rounded-2xl border border-[#e1e9e3] bg-white p-6 max-[760px]:p-5";
-const archiveImportKey = "hybrinews-archive-cache-import-v1";
 
 type ArchiveAction = "scan" | "import";
 
@@ -27,26 +26,18 @@ export default function SavedArticles() {
   const [category, setCategory] = useState("");
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
-  const [selectedUrl, setSelectedUrl] = useState("");
-  const summaryHeading = useRef<HTMLHeadingElement>(null);
-  const automaticImportStarted = useRef(false);
 
   const sources = useQuery(sourcesQuery(false));
   const feed = sources.data?.sources.find((item) => item.id === scanSource);
   const feedCategory = scanCategory || feed?.default_category || "";
   const search = useDeferredValue(query.trim());
   const list = useQuery({ ...archiveQuery({ q: search, source, category, sort, page }), placeholderData: keepPreviousData });
-  const detailOptions = savedArticleQuery(selectedUrl);
-  const details = useQuery(detailOptions);
-  const selectedArticle = details.data;
-  const originalUrl = safeUrl(selectedUrl);
   const archive = list.data;
 
   const archiveAction = useMutation({
     mutationFn: async (action: ArchiveAction) => {
       if (action === "import") {
         const { saved, skipped } = await importCachedArticles(articleCache);
-        writeStorage(archiveImportKey, true);
         return `Đã nhập ${saved} bài viết từ trình duyệt.${skipped ? ` Bỏ qua ${skipped} bài không hợp lệ hoặc không rõ nguồn.` : ""}`;
       }
       const { scanned, saved, extracted } = await scanArticles(scanSource, feedCategory);
@@ -55,21 +46,10 @@ export default function SavedArticles() {
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: archiveQueryKey });
-      void client.invalidateQueries({ queryKey: ["saved-article"] });
+      void client.invalidateQueries({ queryKey: savedArticleQueryKey });
     },
   });
   const { mutate } = archiveAction;
-
-  useEffect(() => {
-    if (!articleCache.length || automaticImportStarted.current
-        || readStorage(archiveImportKey, false, (value): value is boolean => value === true)) return;
-    automaticImportStarted.current = true;
-    mutate("import");
-  }, [articleCache.length, mutate]);
-
-  useEffect(() => {
-    if (selectedUrl) summaryHeading.current?.focus();
-  }, [selectedUrl]);
 
   function resetFilters() {
     setQuery("");
@@ -80,7 +60,7 @@ export default function SavedArticles() {
   }
 
   return <>
-    <PageHeading label="KHO BÀI VIẾT" title="Bài viết đã lưu" description="Quét nguồn tin để lưu bài vào kho. Chọn một bài để tóm tắt và xem dẫn chứng đối chiếu với nội dung gốc." />
+    <PageHeading label="KHO BÀI VIẾT" title="Bài viết đã lưu" description="Quét nguồn tin để lưu bài vào kho hoặc mở bài để đọc nội dung và tóm tắt đã lưu." />
     <section aria-labelledby="scan-heading" className={`${panel} mb-6`}>
       <h2 id="scan-heading" className="mb-4 text-lg font-semibold">Quét và lưu bài viết</h2>
       <div className="grid items-end gap-4 min-[760px]:grid-cols-[1fr_1fr_auto] [&_label]:grid [&_label]:gap-2 [&_label]:text-sm [&_label]:text-[#517762]">
@@ -141,18 +121,26 @@ export default function SavedArticles() {
       {(query || source || category || sort !== "newest") && <button type="button" onClick={resetFilters} className={`${secondaryButton} mt-4`}>Đặt lại bộ lọc</button>}
       {list.isError && <p role="alert" className="mt-4 text-sm text-red-800">{list.error.message} <button type="button" onClick={() => void list.refetch()} className="underline">Thử lại</button></p>}
       {archive && (archive.articles.length ? <div role="region" aria-label="Danh sách bài viết đã lưu" tabIndex={0} aria-busy={list.isFetching} className="mt-5 overflow-x-auto rounded-xl border border-[#e1e9e3]">
-        <table className="w-full min-w-[640px] text-left text-sm">
+        <table className="w-full table-fixed text-left text-sm min-[761px]:table-auto">
           <thead className="bg-[#edf5ef] text-xs text-[#517762]">
-            <tr><th scope="col" className="px-4 py-3">Bài viết</th><th scope="col" className="px-4 py-3">Nguồn tin</th><th scope="col" className="px-4 py-3">Thời gian lưu</th><th scope="col" className="px-4 py-3"><span className="sr-only">Tóm tắt</span></th></tr>
+            <tr><th scope="col" className="px-4 py-3">Bài viết</th><th scope="col" className="hidden px-4 py-3 min-[761px]:table-cell">Nguồn tin</th><th scope="col" className="hidden px-4 py-3 min-[761px]:table-cell">Thời gian lưu</th><th scope="col" className="w-[108px]"><span className="sr-only">Tóm tắt</span></th></tr>
           </thead>
-          <tbody>{archive.articles.map((article) => <tr key={article.url} className="border-t border-[#e7ecea] align-middle">
-            <th scope="row" className="px-4 py-4 text-left font-normal"><p className="text-xs font-medium text-[#218770]">{article.category_name}</p><p className="mt-1 font-semibold leading-6 text-[#294b3b]">{article.title || "Bài viết chưa có tiêu đề"}</p></th>
-            <td className="whitespace-nowrap px-4 py-4 text-[#517762]">{article.source}</td>
-            <td className="whitespace-nowrap px-4 py-4 text-xs text-[#517762]">{dateFormat.format(new Date(article.saved_at))}</td>
-            <td className="px-4 py-4 text-right"><button type="button" aria-label={`${article.has_summary ? "Xem tóm tắt" : "Chọn bài để tóm tắt"} – ${article.title}`} aria-pressed={selectedUrl === article.url} onClick={() => { setSelectedUrl(article.url); if (selectedUrl === article.url) summaryHeading.current?.focus(); }} className={`${secondaryButton} whitespace-nowrap aria-pressed:bg-[#edf5ef]`}>
-              {article.has_summary ? "Xem tóm tắt" : "Chọn bài"}
-            </button></td>
-          </tr>)}</tbody>
+          <tbody>{archive.articles.map((article) => {
+            const title = article.title || "Bài viết chưa có tiêu đề";
+            const savedAt = dateFormat.format(new Date(article.saved_at));
+            return <tr key={article.url} className="border-t border-[#e7ecea] align-middle">
+              <th scope="row" className="px-4 py-4 text-left font-normal">
+                <p className="text-xs font-medium text-[#218770]">{article.category_name}</p>
+                <Link to={`/articles/${encodeURIComponent(article.url)}`} state={{ fromArchive: true }} className="mt-1 block font-semibold leading-6 [overflow-wrap:anywhere] text-[#294b3b] hover:underline">{title}</Link>
+                <p className="mt-1 text-xs leading-5 text-[#517762] min-[761px]:hidden">{article.source} · {savedAt}</p>
+              </th>
+              <td className="hidden whitespace-nowrap px-4 py-4 text-[#517762] min-[761px]:table-cell">{article.source}</td>
+              <td className="hidden whitespace-nowrap px-4 py-4 text-xs text-[#517762] min-[761px]:table-cell">{savedAt}</td>
+              <td className="py-4 pr-3 text-right">
+                <ArticleSummaryPreview title={title} url={article.url} article={articleCache.find((cached) => cached.id === article.url)} sourceUrl={safeUrl(article.url)} />
+              </td>
+            </tr>;
+          })}</tbody>
         </table>
       </div> : <p className="mt-5 rounded-xl border border-dashed border-[#dce5de] p-6 text-center text-sm text-[#517762]">
         {archive.all_count ? "Không tìm thấy bài viết phù hợp với bộ lọc." : "Kho chưa có bài viết. Chọn một nguồn để quét hoặc nhập các bài đã cào trong trình duyệt."}
@@ -163,28 +151,5 @@ export default function SavedArticles() {
         <button type="button" disabled={list.isFetching || archive.page >= archive.total_pages} onClick={() => setPage(archive.page + 1)} className={secondaryButton}>Trang sau</button>
       </nav>}
     </section>
-
-    {selectedUrl && <section aria-labelledby="archived-summary-heading">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 ref={summaryHeading} id="archived-summary-heading" tabIndex={-1} className="text-xl font-semibold focus-visible:outline-[#218770]">{selectedArticle?.title || "Tóm tắt bài đã chọn"}</h2>
-        {originalUrl && <a href={originalUrl} target="_blank" rel="noopener noreferrer" className={secondaryButton}>Đọc bài gốc ↗</a>}
-      </div>
-      {details.isPending && <p role="status" className={panel}>Đang tải nội dung bài viết…</p>}
-      {details.isError && <p role="alert" className={`${panel} text-red-800`}>{details.error.message} <button type="button" onClick={() => void details.refetch()} className="underline">Thử lại</button></p>}
-      {selectedArticle && <SummaryWorkspace key={selectedArticle.url} article={{
-        content: selectedArticle.content ?? "",
-        language: ["bbc", "theguardian"].includes(selectedArticle.source_id) ? "en" : "vi",
-        summaries: selectedArticle.summaries,
-        generate: async (language, signal) => {
-          const result = await summarizeSavedArticle(selectedArticle.url, language, signal);
-          await client.cancelQueries({ queryKey: detailOptions.queryKey });
-          client.setQueryData(detailOptions.queryKey, (current) => current && {
-            ...current, summaries: { ...current.summaries, [language]: result },
-          });
-          void client.invalidateQueries({ queryKey: archiveQueryKey });
-          return result;
-        },
-      }} />}
-    </section>}
   </>;
 }

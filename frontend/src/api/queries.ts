@@ -1,13 +1,5 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
-import { crawlArticles, getFeaturedArticles, getSource, getSources, summarizeArticle } from "./articles";
-import type { Article } from "../types/news";
-
-export const summaryQuery = (article: Article) => queryOptions({
-  queryKey: ["article-summary", article.id, article.permittedContent ?? "", article.title],
-  queryFn: ({ signal }) => summarizeArticle(article.permittedContent ?? "", article.title, signal),
-  staleTime: Infinity,
-  retry: false,
-});
+import { crawlArticles, getFeaturedArticles, getSource, getSources } from "./articles";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,9 +20,24 @@ export const sourcesQuery = (home: boolean) => queryOptions({
   staleTime: 60 * 60 * 1000,
 });
 
-export const articlesQuery = (home: boolean, source: string, category: string, page: number, date: string) => queryOptions({
-  queryKey: ["articles", home ? "featured" : "explorer", source, category, page, date],
-  queryFn: ({ signal }) => home
-    ? getFeaturedArticles(signal, date)
-    : crawlArticles({ page, limit: 6, source, category, date }, signal),
+export const articlesQuery = (kind: "featured" | "explorer" | "digest", source: string, category: string, page: number, date: string) => queryOptions({
+  queryKey: ["articles", kind, source, category, page, date],
+  queryFn: async ({ client, signal }) => {
+    if (kind !== "digest") {
+      const feed = kind === "featured"
+        ? await getFeaturedArticles(signal, date)
+        : await crawlArticles({ page, limit: 6, source, category, date }, signal);
+      return { ...feed, failedSources: [] };
+    }
+
+    const { sources } = await client.ensureQueryData(sourcesQuery(false));
+    const results = await Promise.allSettled(sources.map(({ id }) => crawlArticles({ source: id, date }, signal)));
+    const loaded = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+    if (!loaded.length && sources.length) throw new Error("Không thể tải bản tin ngày từ các nguồn báo.");
+    const articles = loaded.flatMap((feed) => feed.articles).sort((a, b) =>
+      (b.publishedAt ? Date.parse(b.publishedAt) : 0) - (a.publishedAt ? Date.parse(a.publishedAt) : 0),
+    );
+    const failedSources = sources.filter((_, index) => results[index].status === "rejected").map(({ name }) => name);
+    return { articles, total: articles.length, totalPages: 1, hasNext: false, failedSources };
+  },
 });

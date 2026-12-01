@@ -31,5 +31,21 @@ export function DigestSkeleton() {
 }
 
 export function ArticleDetailSkeleton() {
-  return <div role="status" aria-label="Đang tải nội dung bài viết" className="space-y-6 pt-8"><span className="sr-only">Đang tải nội dung bài viết…</span><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-60" /><Skeleton className="h-10 w-full max-w-[900px]" /><Skeleton className="h-10 w-2/3" /><Skeleton className="h-[360px] w-full rounded-[14px] max-[760px]:h-[230px]" /><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-4/5" /></div>;
+  return (
+    <div role="status" aria-label="Đang tải nội dung bài viết" className="mx-auto max-w-[1200px] space-y-5 pt-6 sm:pt-10">
+      <span className="sr-only">Đang tải nội dung bài viết…</span>
+      <Skeleton className="h-4 w-40" />
+      <div className="space-y-3">
+        <Skeleton className="h-3 w-48 max-w-full" />
+        <Skeleton className="h-8 w-full sm:h-10" />
+        <Skeleton className="h-8 w-2/3 sm:h-10" />
+      </div>
+      <div className="space-y-4 lg:w-[70%]">
+        <Skeleton className="aspect-video max-h-[min(560px,65svh)] w-full rounded-xl" />
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-4/5" />
+      </div>
+    </div>
+  );
 }

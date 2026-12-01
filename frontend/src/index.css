@@ -34,6 +34,28 @@
   animation: skeleton-shimmer 1.6s ease-in-out infinite;
 }
 
+.article-summary-preview {
+  inset: auto 0 1rem;
+  margin: 0 auto;
+}
+
+@media (min-width: 761px) {
+  @supports (position-area: block-end span-inline-start) {
+    .article-summary-preview {
+      inset: auto;
+      margin: 0.5rem 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, --summary-preview-bottom;
+    }
+  }
+}
+
+@position-try --summary-preview-bottom {
+  position-area: none;
+  inset: auto 0 1rem;
+  margin: 0 auto;
+}
+
 @keyframes skeleton-shimmer {
   from { background-position: 100% 0; }
   to { background-position: -100% 0; }

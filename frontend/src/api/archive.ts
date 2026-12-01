@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { normalizeSummary, safeUrl, type SummaryResult } from "./articles";
-import { apiGet, apiPost } from "./client";
+import { normalizeSummary, safeUrl, type ArticleRecord, type SummaryResult } from "./articles";
+import { ApiError, apiGet, apiPost } from "./client";
 import type { Article } from "../types/news";
 
 type SavedArticleRow = {
@@ -30,19 +30,17 @@ type ArchivePage = {
   categories: string[];
 };
 
-type SummaryLanguage = SummaryResult["language"];
+export type SummaryLanguage = SummaryResult["language"];
 
-type SavedArticle = {
-  url: string;
-  title: string;
-  source: string;
+export type SavedArticle = ArticleRecord & {
   source_id: string;
   category_name: string;
-  content: string | null;
+  summary_language?: SummaryLanguage | null;
   summaries: Partial<Record<SummaryLanguage, SummaryResult>>;
 };
 
 export const archiveQueryKey = ["article-archive"];
+export const savedArticleQueryKey = ["saved-article"];
 
 export const archiveQuery = (filters: ArchiveFilters) => queryOptions({
   queryKey: [...archiveQueryKey, filters],
@@ -54,20 +52,31 @@ export const archiveQuery = (filters: ArchiveFilters) => queryOptions({
     if (filters.q) params.set("q", filters.q);
     if (filters.source) params.set("source", filters.source);
     if (filters.category) params.set("category", filters.category);
-    return apiGet<ArchivePage>(`/articles/saved?${params}`, signal);
+    return apiGet<ArchivePage>(`/articles/saved?${params}`, signal, "tải kho bài viết");
   },
   staleTime: 0,
 });
 
 export const savedArticleQuery = (url: string) => queryOptions({
-  queryKey: ["saved-article", url],
-  queryFn: async ({ signal }) => {
-    const article = await apiGet<SavedArticle>(`/articles/saved/article?${new URLSearchParams({ url })}`, signal);
-    const { vi, en } = article.summaries;
-    return { ...article, summaries: { vi: vi && normalizeSummary(vi), en: en && normalizeSummary(en) } };
+  queryKey: [...savedArticleQueryKey, url],
+  queryFn: async ({ signal }): Promise<SavedArticle | null> => {
+    try {
+      const article = await apiGet<SavedArticle>(`/articles/saved/article?${new URLSearchParams({ url })}`, signal, "tải bài viết đã lưu");
+      const summaries: SavedArticle["summaries"] = {};
+      for (const language of ["vi", "en"] as const) {
+        const result = article.summaries?.[language];
+        if (result && (result.verification_status === "REVIEW_REQUIRED" || result.final_summary?.trim() || result.summary?.trim())) {
+          summaries[language] = normalizeSummary(result);
+        }
+      }
+      return { ...article, summaries };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
   },
   enabled: Boolean(url),
-  staleTime: 0,
+  staleTime: (query) => query.state.data ? 30_000 : 0,
 });
 
 export function scanArticles(source: string, category: string) {
@@ -92,7 +101,7 @@ export async function importCachedArticles(articles: Article[]) {
         description: article.description?.slice(0, 10000) ?? "",
         image_url: article.image?.length <= 2048 ? safeUrl(article.image) || null : null,
         content: article.permittedContent?.slice(0, 500000) ?? null,
-        published_at: article.date && article.time ? `${article.date}T${article.time}:00+07:00` : null,
+        published_at: article.publishedAt ?? (article.date && article.time ? `${article.date}T${article.time}:00+07:00` : null),
       })),
     }, undefined, "nhập bài viết đã cào");
     saved += result.saved;
@@ -101,9 +110,9 @@ export async function importCachedArticles(articles: Article[]) {
   return { saved, skipped };
 }
 
-export async function summarizeSavedArticle(url: string, language: SummaryLanguage, signal: AbortSignal) {
+export async function summarizeSavedArticle(url: string, language: SummaryLanguage) {
   const result = await apiPost<SummaryResult>(
-    `/articles/saved/summary?${new URLSearchParams({ url })}`, { language }, signal,
+    `/articles/saved/summary?${new URLSearchParams({ url })}`, { language }, undefined, "tạo và lưu tóm tắt",
   );
   return normalizeSummary(result);
 }

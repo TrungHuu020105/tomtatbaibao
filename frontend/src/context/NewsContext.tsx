@@ -14,7 +14,8 @@ function useNewsState() {
   const client = useQueryClient();
   const isHome = pathname === "/";
   const isExplorer = pathname === "/explorer";
-  const hasFeed = isHome || isExplorer || /^\/(digest|articles\/.+)\/?$/.test(pathname);
+  const hasFeed = isHome || isExplorer || /^\/digest\/?$/.test(pathname);
+  const feedKind = isHome ? "featured" : isExplorer ? "explorer" : "digest";
   const date = resolveNewsDate(params.get("date"), isHome || isExplorer ? "" : getVietnamToday());
   const source = isExplorer ? params.get("source") || "" : "";
   const category = isExplorer ? params.get("topic") || "" : "";
@@ -27,12 +28,12 @@ function useNewsState() {
   ));
   const sourceQuery = useQuery({ ...sourcesQuery(isHome), enabled: hasFeed });
   const feedQuery = useQuery({
-    ...articlesQuery(isHome, source, category, page, date),
+    ...articlesQuery(feedKind, source, category, page, date),
     enabled: hasFeed,
     // Only retain the previous page when navigating within the same feed.
     placeholderData: (previous, previousQuery) => {
       const key = previousQuery?.queryKey;
-      return key?.[1] === (isHome ? "featured" : "explorer") && key[2] === source && key[3] === category && key[5] === date
+      return key?.[1] === feedKind && key[2] === source && key[3] === category && key[5] === date
         ? previous : undefined;
     },
   });
@@ -48,7 +49,7 @@ function useNewsState() {
 
   useEffect(() => {
     if (!isExplorer || feedQuery.isPlaceholderData || !feedQuery.data?.hasNext) return;
-    void client.prefetchQuery(articlesQuery(false, source, category, page + 1, date));
+    void client.prefetchQuery(articlesQuery("explorer", source, category, page + 1, date));
   }, [client, isExplorer, source, category, page, date, feedQuery.data, feedQuery.isPlaceholderData]);
 
   const [storageError, setStorageError] = useState(false);
@@ -73,6 +74,7 @@ function useNewsState() {
     total: feedQuery.data?.total ?? 0,
     totalPages: feedQuery.data?.totalPages ?? 0,
     hasNext: feedQuery.data?.hasNext ?? false,
+    failedSources: feedQuery.data?.failedSources ?? [],
     loading: feedQuery.isPending,
     fetching: feedQuery.isFetching,
     isPlaceholderData: feedQuery.isPlaceholderData,

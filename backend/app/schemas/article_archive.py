@@ -1,8 +1,9 @@
 from datetime import datetime
-from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.summary import SummaryLanguage
 
 
 class CachedArticle(BaseModel):
@@ -30,4 +31,4 @@ class CachedArticleBatch(BaseModel):
 
 
 class SavedSummaryRequest(BaseModel):
-    language: Literal["en"] = "en"
+    language: SummaryLanguage = "en"

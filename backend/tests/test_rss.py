@@ -38,10 +38,20 @@ class RssTests(unittest.TestCase):
     def test_date_filter_api(self):
         async def check():
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
-                with patch('app.main.crawl_rss', return_value={'articles': [], 'total': 0}) as crawl:
-                    response = await client.get('/api/articles/crawl?date=2026-11-16')
+                archived = [{'url': 'https://example.com/archive', 'content': 'Archived text.'}]
+                with (
+                    patch('app.main.article_archive.list_published_articles', return_value=archived) as load,
+                    patch('app.main.article_archive.save_articles') as save,
+                    patch('app.main.crawl_rss', return_value={'articles': archived, 'total': 1}) as crawl,
+                ):
+                    response = await client.get('/api/articles/crawl?source=thanhnien&category=the-gioi&date=2026-11-16')
                     self.assertEqual(response.status_code, 200)
-                    self.assertEqual(crawl.call_args.kwargs, {'published_date': date(2026, 11, 16)})
+                    self.assertEqual(response.json()['articles'][0]['url'], archived[0]['url'])
+                    load.assert_called_once_with('thanhnien', 'the-gioi', date(2026, 11, 16))
+                    self.assertEqual(crawl.call_args.kwargs, {
+                        'published_date': date(2026, 11, 16), 'archived_articles': archived,
+                    })
+                    save.assert_not_called()
                 for query in ('date=invalid', 'date=2026-02-30'):
                     with patch('app.main.crawl_rss') as crawl:
                         self.assertEqual((await client.get('/api/articles/crawl?' + query)).status_code, 422)
@@ -63,6 +73,24 @@ class RssTests(unittest.TestCase):
         with patch('app.services.rss_service.requests.get', return_value=Mock(content=xml.encode())), patch('app.services.rss_service.trafilatura.fetch_url', side_effect=RuntimeError('offline')):
             result = crawl_rss('https://example.com/rss')
             self.assertEqual(result['articles'][0]['image_url'], 'https://example.com/bbc.jpg')
+
+    @patch('app.services.rss_service.trafilatura.fetch_url', return_value=None)
+    @patch('app.services.rss_service.requests.get')
+    def test_date_filter_merges_archive_before_pagination(self, get, fetch):
+        get.return_value = Mock(content=b'''<rss version="2.0"><channel>
+        <item><link>https://example.com/current</link><pubDate>Mon, 16 Nov 2026 03:00:00 GMT</pubDate></item>
+        </channel></rss>''')
+        current = {'url': 'https://example.com/current', 'content': 'Previously crawled.'}
+        historical = {'url': 'https://example.com/historical', 'content': 'Archived article.'}
+        day = date(2026, 11, 16)
+        result = crawl_rss('https://example.com/rss', 1, 2, day, [current, historical])
+        self.assertEqual(result['total'], 2)
+        self.assertEqual(result['articles'], [historical])
+        self.assertFalse(result['has_next'])
+        get.side_effect = requests.Timeout()
+        result = crawl_rss('https://example.com/rss', published_date=day, archived_articles=[historical])
+        self.assertEqual(result['articles'], [historical])
+        fetch.assert_not_called()
 
     @patch("app.services.rss_service.trafilatura.fetch_url", return_value=None)
     @patch("app.services.rss_service.requests.get")

@@ -1,5 +1,5 @@
 {
-  "model_version": "hybrinews-en-c3-v3-adaptive-07cf42c31feb-v1",
+  "model_version": "hybrinews-en-c3-v3-adaptive-07cf42c31feb-v3.1",
   "files": {
     "README.md": {
       "bytes": 1969,
@@ -14,20 +14,24 @@
       "sha256": "f645d041a4589268c3aabb497905822c8416b9faf154b67921a212c83b2dcdb3"
     },
     "ai_engine/core.py": {
-      "bytes": 21719,
-      "sha256": "37bc5317a6540462d0386159b09a8bde6c0400c7c6082aa6c1fe3d2b8f305948"
+      "bytes": 22017,
+      "sha256": "f6338e25972aa17d88cdb5f75a9f676392308195ac9fdd1e796d189084aec6a2"
     },
     "ai_engine/factguard_v3_adaptive.py": {
-      "bytes": 28747,
-      "sha256": "d6d7330f3310537162feda0453b9937404c50ac369e2823b0d94a8a5b321e625"
+      "bytes": 30420,
+      "sha256": "d7f6aab197d1c690a9ae45dc5f40a964263770325710407b9bb390c77255698a"
     },
     "ai_engine/feedback_controller.py": {
       "bytes": 18626,
       "sha256": "ec6e93a13940ade79b96916ed35c913fcace59102f229b4432d19e11ae81eef5"
     },
+    "ai_engine/lead_coverage.py": {
+      "bytes": 12277,
+      "sha256": "96000bc17954f1fd59336c046c89be4b16c394e06fbfd16e3ac4e0a97695daa2"
+    },
     "ai_engine/pipeline.py": {
-      "bytes": 9807,
-      "sha256": "3d724cbb6bc421a6082f2935f338b35d0f9759b0d73bc5f96e245e0bc8dec3ef"
+      "bytes": 10712,
+      "sha256": "0eb3c12ecda16cfa5ad9ba162d5dbc6cde3c6fe024a5cc6eae8cb8b72f286047"
     },
     "feedback_config.json": {
       "bytes": 500,
@@ -234,8 +238,8 @@
       "sha256": "f3eecd07c370ef0bf7dd3780d3cd68cf9c8b00c267e21a208ddcd8f82bfec1a6"
     },
     "pipeline_config.json": {
-      "bytes": 3487,
-      "sha256": "a26a9b97b09df69a41825acb1d5661869815d203696ec5d7a01c3bfb8008f058"
+      "bytes": 3595,
+      "sha256": "3a408baf6bfca6660c1910262a6f3fd3617f13808f69190aa1e1db189ef25e0b"
     },
     "provenance/checkpoint_provenance.json": {
       "bytes": 501,

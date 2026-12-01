@@ -9,6 +9,7 @@ from importlib.metadata import version
 from . import core
 from .factguard_v3_adaptive import MinimalFactGuard
 from .feedback_controller import FeedbackController
+from .lead_coverage import recover_lead, select_lead_index
 
 _INIT_LOCK=threading.Lock()
 _ACTIVE=False
@@ -64,10 +65,19 @@ class HybriNewsPipeline:
         out={}
         for r in rows:
             rid=r['record_id']
-            ctx=core.make_context(r,fs.get(rid))
-            ev,ii,ix,fallback,routed=core.evidence_for(ctx,self.cfg['h7'],force_exact=True)
+            features=fs.get(rid)
+            ctx=core.make_context(r,features)
+            lead_policy=self.cfg.get('lead_coverage')
+            lead_index=None; lead=None; context_sentences=()
+            if lead_policy:
+                sentences=features['sentences'] if features is not None else core.split_sentences(r['document_text'])
+                lead_index=select_lead_index(core,sentences,lead_policy)
+                if lead_index is not None: lead=sentences[lead_index]
+                context_sentences=sentences[:lead_policy['context_sentences']]
+            ev,ii,ix,fallback,routed=core.evidence_for(ctx,self.cfg['h7'],force_exact=True,preferred_index=lead_index)
             assert 0<len(ii)<=768
-            out[rid]={'full_len':ctx['full'],'source_hash':core.text_hash(r['document_text']),
+            out[rid]={'full_len':ctx['full'],'source_hash':core.text_hash(r['document_text']),'lead':lead,
+                      'context_sentences':context_sentences,
                       'variants':{'H7':{'evidence':ev,'input_ids':ii,'selected_indices':ix,
                                       'routed':bool(routed),'fallback':bool(fallback)}}}
         return out
@@ -106,11 +116,13 @@ class HybriNewsPipeline:
                         b1=local.process(raw,source,v['evidence'],raw_check=vo['raw_verification'])
                         controller=FeedbackController(core,local,lambda ids,route:core.regenerate(ids,route,self.model,feedback),feedback)
                         rec=controller.run(raw,source,v['evidence'],v['input_ids'],b1,{'evidence','generation'}, {})
-                        core.sync(); dt=time.perf_counter()-st
                         assert rec['feedback_attempts']<=2 and 0<len(rec['selected_input_ids'])<=768
                         assert len({x['route'] for x in rec['feedback_trace'] if x['attempted']})==rec['feedback_attempts']
                         if rec['feedback_accepted']: assert rec['claim_retention']>=1.-1e-9
                         else: assert rec['final_summary']==b1['final_summary']
+                        rec=recover_lead(core,controller,verify_only,rec,source,pr['lead'],feedback['max_growth'],
+                                         verify_only.supported_atoms(vo['raw_verification']),pr['context_sentences'])
+                        core.sync(); dt=time.perf_counter()-st
                         strict=bool(rec['publishable']); display=bool(rec['display_eligible']); notice=bool(rec['display_requires_notice'])
                         assert not strict or (rec['final_verification']['passed'] and rec['quality']['ok'] and rec['within_budget'])
                         assert not display or (rec['quality']['ok'] and rec['within_budget'] and not rec['final_verification']['contradicted_count'] and not rec['high_risk_unverified'])

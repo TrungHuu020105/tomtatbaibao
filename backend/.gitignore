@@ -1,25 +1,10 @@
-# Virtual environment
-.venv/
-venv/
-
-# Python cache
-__pycache__/
-*.pyc
-
-# Model weights
-*.safetensors
-*.bin
-*.pt
-*.pth
-*.ckpt
-
-# Environment variables
+.venv
+__pycache__
 .env
-
-# Compressed files
-*.zip
-*.rar
-*.7z
-
-# Logs
-*.log
+/.venv-hybrid/
+/models/*
+!/models/HybriNews_AI_VI/
+/models/HybriNews_AI_VI/*
+!/models/HybriNews_AI_VI/ai_engine_vi/
+/models/HybriNews_AI_VI/ai_engine_vi/*
+!/models/HybriNews_AI_VI/ai_engine_vi/abstractive.py

@@ -1,0 +1,9 @@
+-r requirements.txt
+-r models/HybriNews_AI_EN/requirements.txt
+-r models/HybriNews_AI_VI/requirements.txt
+# Install the appropriate CPU/CUDA torch build for this machine first.
+torch>=2.6
+# Set-Location 'F:\HybriNews\backend'
+# $env:HYBRINEWS_DEVICE = 'cpu'
+# $env:OMP_NUM_THREADS = '4'
+# .\.venv-hybrid\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1

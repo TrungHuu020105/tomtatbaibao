@@ -1,9 +1,11 @@
+from datetime import datetime, time
 from functools import lru_cache
 
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.db.database import get_connection
+from app.services.rss_sources import VIETNAM_TIMEZONE
 
 
 @lru_cache(maxsize=1)
@@ -30,6 +32,10 @@ def initialize_archive():
         connection.execute("""
             CREATE INDEX IF NOT EXISTS hybrinews_articles_saved_at_idx
             ON hybrinews_articles (saved_at, url)
+        """)
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS hybrinews_articles_published_at_idx
+            ON hybrinews_articles (source_id, published_at DESC)
         """)
 
 
@@ -81,6 +87,23 @@ def save_articles(articles):
                     THEN '{}'::jsonb ELSE saved.summaries END
         """, [rows[url] for url in sorted(rows)])
     return len(rows)
+
+
+def list_published_articles(source, category, published_date):
+    start = datetime.combine(published_date, time.min, tzinfo=VIETNAM_TIMEZONE)
+    category_filter = "AND category = %s" if category else ""
+    args = (source, start, start, category) if category else (source, start, start)
+    initialize_archive()
+    with get_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        return cursor.execute(f"""
+            SELECT url, title, category, category_name, description,
+                   image_url, content, published_at, crawled_at
+            FROM hybrinews_articles
+            WHERE source_id = %s AND published_at >= %s
+              AND published_at < %s::timestamptz + interval '24 hours'
+              {category_filter}
+            ORDER BY published_at DESC, url
+        """, args).fetchall()
 
 
 def list_articles(query, source, category, sort, page, limit):
@@ -140,7 +163,8 @@ def get_article(url):
     initialize_archive()
     with get_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
         return cursor.execute("""
-            SELECT url, title, source, source_id, category_name, content, summaries
+            SELECT url, title, source, source_id, category_name, content, summaries,
+                   description, image_url, published_at
             FROM hybrinews_articles WHERE url = %s
         """, (url,)).fetchone()
 

@@ -2,6 +2,8 @@
 import re
 from collections import Counter
 
+NUMERIC_CORRECTION = re.compile(r'\b(?:actually|instead|correction|corrected|revised|final (?:count|tally))\b', re.I)
+
 class MinimalFactGuard:
     def __init__(self, core, verifier, policy):
         self.c=core; self.v=verifier; self.p=policy
@@ -145,6 +147,34 @@ class MinimalFactGuard:
         unique=list(dict.fromkeys(x for x in claims if x not in cache))
         for d in self._check_claims_uncached(unique,ctx): cache[d['claim']]=d
         return [copy.deepcopy(cache[x]) for x in claims]
+
+    def _confirm_numeric_opposition(self, claim, facts, comparable, rows):
+        """Recheck a conflicting window where NLI may have mixed facts across sentences."""
+        c = self.c
+        windows = {row['premise']: c.fg_sentences(row['premise']) for row in comparable}
+        sentences = dict.fromkeys(s for window in windows.values() if len(window) > 1 for s in window)
+        scores = {row['premise']: row for row in rows}
+        pairs = [(s, claim) for s in sentences if s not in scores]
+        if pairs:
+            scores.update((s, prob) for (s, _), prob in zip(pairs, self.v.batched(pairs)))
+
+        confirmed = []
+        for row in comparable:
+            window = windows[row['premise']]
+            # Keep the window when another sentence signals an inconsistency or
+            # gives a different number whose subject depends on nearby context.
+            if len(window) < 2 or any(
+                scores[s]['contradiction'] > self.p['contra']
+                or (c.fg_numbers(s).difference(facts['numbers'])
+                    and (c.FG_ORPHAN.search(s) or NUMERIC_CORRECTION.search(s)))
+                for s in window
+            ):
+                confirmed.append(row)
+                continue
+            if not any(scores[s]['entailment'] >= self.p['entail'] and not c.fg_missing(facts, s) for s in window):
+                confirmed.append(row)
+        return confirmed
+
     def _check_claims_uncached(self, claims, ctx):
         c=self.c; jobs=[]; layouts=[]
         for claim in claims:
@@ -166,6 +196,8 @@ class MinimalFactGuard:
             exact=next((r for r in rows if c.fg_norm(r['premise'])==c.fg_norm(claim) and not r['missing'] and c.fg_source_usable(claim) and not re.search(r'["“”]|\b(?:said|reported|claimed|according to|alleged)\b',claim,re.I)),None)
             if exact and exact not in accepted and exact['contradiction']<=.10 and any(c.fg_norm(s)==c.fg_norm(claim) for s in ctx['sentences']): accepted.append(exact)
             comparable=[r for r in rows if r['relevance']>=self.p['relevance'] and r['contradiction']>=self.p['strong_contra'] and not r['missing'].get('entities') and not r['missing'].get('dates')]
+            if accepted and comparable and f['numbers']:
+                comparable = self._confirm_numeric_opposition(claim, f, comparable, rows)
             unique_numeric=bool(conflicts and len({c.fg_number_sequence(s) for s in conflicts})==1)
             # A typed mismatch is contradictory only with a strong same-frame NLI result.
             candidate_row=next((r for r in rows if candidate and r['premise']==candidate['evidence']),None)

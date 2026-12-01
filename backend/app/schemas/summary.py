@@ -1,19 +1,29 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
+
+
+SummaryLanguage = Literal["en", "vn", "vi"]
 
 
 class SummaryRequest(BaseModel):
     content: str = Field(min_length=1, max_length=60000)
     title: str = Field(default="", max_length=1000)
-    language: Literal["en"] = "en"
-    max_new_tokens: int | None = Field(default=None, description="The model uses 142 output tokens.")
+    language: SummaryLanguage = "en"
+    max_new_tokens: int | None = Field(
+        default=None,
+        description="Omit this field. The English pipeline uses 142 output tokens and the Vietnamese pipeline uses 128.",
+    )
 
     @field_validator("max_new_tokens")
     @classmethod
-    def validate_generation_limit(cls, value: int | None) -> int | None:
-        if value not in (None, 142):
-            raise ValueError("English pipeline uses a fixed max_new_tokens=142; omit this field.")
+    def validate_generation_limit(cls, value: int | None, info: ValidationInfo) -> int | None:
+        if info.data.get("language", "en") == "en":
+            if value not in (None, 142):
+                raise ValueError("English pipeline uses a fixed max_new_tokens=142; omit this field.")
+        elif value not in (None, 128, 256):
+            # The existing Vietnamese client sends 256. The model still uses 128.
+            raise ValueError("Vietnamese pipeline uses a fixed max_new_tokens=128; omit this field.")
         return value
 
     @field_validator("content", "title")
@@ -31,9 +41,9 @@ class SummaryRequest(BaseModel):
 
 class SummaryResponse(BaseModel):
     summary: str
-    language: Literal["en"]
+    language: SummaryLanguage
     final_summary: str | None = None
-    verification_status: Literal["VERIFIED", "USABLE_WITH_CAUTION", "REVIEW_REQUIRED"] | None = None
+    verification_status: Literal["VERIFIED", "USABLE_WITH_CAUTION", "FALLBACK", "REVIEW_REQUIRED"] | None = None
     notice: str | None = None
     model_version: str | None = None
     evidence: str | None = None

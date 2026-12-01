@@ -1,54 +1,156 @@
-import { useQuery } from "@tanstack/react-query";
-import { summaryQuery } from "../api/queries";
+import { useState } from "react";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  archiveQueryKey,
+  savedArticleQuery,
+  summarizeSavedArticle,
+  type SummaryLanguage,
+} from "../api/archive";
+import { ApiError } from "../api/client";
 import type { Article, SummaryMode } from "../types/news";
-import SummaryEvaluation from "./SummaryEvaluation";
-import { demoContent, demoSummary } from "../utils/summaryDemo";
 
-export default function ArticleSummary({ article, mode = "summary", autoLoad = false, compact = false, evaluation = false }: {
-  article: Article;
+const sentences = new Intl.Segmenter("vi", { granularity: "sentence" });
+const buttonClass =
+  "mt-2 rounded-md border border-[#b7cfc0] px-3 py-2 text-[12px] text-[#177c69] hover:bg-[#e2eee5]";
+
+export default function ArticleSummary({
+  article,
+  url = article?.id ?? "",
+  mode = "summary",
+  compact = false,
+  showLanguageSelector = false,
+}: {
+  article?: Article;
+  url?: string;
   mode?: SummaryMode;
-  autoLoad?: boolean;
   compact?: boolean;
-  evaluation?: boolean;
+  showLanguageSelector?: boolean;
 }) {
-  const hasContent = Boolean(article.permittedContent?.trim());
-  const summary = useQuery({ ...summaryQuery(article), enabled: autoLoad && hasContent });
-  const buttonClass = "mt-2 rounded-md border border-[#b7cfc0] px-3 py-2 text-[12px] text-[#177c69] hover:bg-[#e2eee5]";
-  const text = summary.data
-    ? mode === "short"
-      ? Array.from(new Intl.Segmenter("vi", { granularity: "sentence" }).segment(summary.data))[0]?.segment.trim() || summary.data
-      : summary.data
-    : "";
-  const isDemo = !text;
-  const evaluationPanel = evaluation && <details className="mt-5">
-    <summary className="cursor-pointer text-sm font-medium text-[#177c69]">Xem đánh giá demo & bảng đặc trưng</summary>
-    {isDemo && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-[#435b4b]">
-      <p className="font-semibold text-amber-800">Dữ liệu demo · Chủ đề xe buýt điện</p>
-      <p className="mt-2">Chưa có bản tóm tắt AI của bài viết này. Phần đánh giá bên dưới sử dụng văn bản mẫu để minh họa.</p>
-      <details className="mt-3">
-        <summary className="cursor-pointer font-medium">Xem văn bản gốc mẫu</summary>
-        <p className="mt-2 whitespace-pre-line">{demoContent}</p>
-      </details>
-      <p className="mt-3 font-medium">Bản tóm tắt mẫu</p>
-      <p className="mt-2">{demoSummary}</p>
-    </div>}
-    <SummaryEvaluation content={isDemo ? demoContent : article.permittedContent ?? ""} summary={isDemo ? demoSummary : text} isDemo={isDemo} />
-  </details>;
+  const client = useQueryClient();
+  const [selectedLanguage, setSelectedLanguage] = useState<SummaryLanguage>();
+  const savedOptions = savedArticleQuery(url);
+  const saved = useQuery(savedOptions);
+  const englishSource =
+    saved.data?.source_id === "bbc" || saved.data?.source_id === "theguardian";
+  const sourceLanguage =
+    saved.data?.summary_language ?? (englishSource ? "en" : "vi");
+  const summaries = saved.data?.summaries;
+  const sourceSummary = summaries?.[sourceLanguage];
+  const otherLanguage = sourceLanguage === "en" ? "vi" : "en";
+  const canSwitchSummary =
+    showLanguageSelector && Boolean(summaries?.[otherLanguage]);
+  const displayLanguage =
+    canSwitchSummary && selectedLanguage === otherLanguage
+      ? otherLanguage
+      : sourceLanguage;
 
-  if (!hasContent) return <><p>Chưa có nội dung để tóm tắt. Vui lòng đọc bài gốc.</p>{evaluationPanel}</>;
-  if (summary.isFetching) return <><p role="status">Đang tạo tóm tắt…</p>{evaluationPanel}</>;
-  if (summary.isError) return (
-    <div>
-      <p role="alert">{summary.error.message}</p>
-      <button type="button" className={buttonClass} onClick={() => void summary.refetch()}>Thử lại tóm tắt</button>
-      {evaluationPanel}
-    </div>
+  const canGenerate =
+    Boolean(saved.data?.content?.trim()) && !sourceSummary?.summary;
+  const mutationKey = ["saved-article-summary", url];
+  const generating = useIsMutating({ mutationKey, exact: true }) > 0;
+  const generation = useMutation({
+    mutationKey,
+    mutationFn: () => summarizeSavedArticle(url, sourceLanguage),
+    onSuccess: async (summary) => {
+      await client.cancelQueries({
+        queryKey: savedOptions.queryKey,
+        exact: true,
+      });
+      client.setQueryData(
+        savedOptions.queryKey,
+        (previous) =>
+          previous && {
+            ...previous,
+            summaries: { ...previous.summaries, [summary.language]: summary },
+          },
+      );
+      setSelectedLanguage(undefined);
+      void client.invalidateQueries({ queryKey: archiveQueryKey });
+    },
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        (error.status === 404 || error.status === 409)
+      ) {
+        void client.invalidateQueries({
+          queryKey: savedOptions.queryKey,
+          exact: true,
+        });
+      }
+    },
+  });
+
+  if (saved.isPending) return <p role="status">Đang tải tóm tắt đã lưu…</p>;
+  if (generating) return <p role="status">Đang tạo tóm tắt.</p>;
+  if (saved.data === null && !saved.isError)
+    return <p>Lưu bài viết vào kho để tạo tóm tắt.</p>;
+
+  const result = summaries?.[displayLanguage];
+  const summary = result?.summary ?? "";
+  const text =
+    mode === "short"
+      ? sentences.segment(summary).containing(0)?.segment.trim() || summary
+      : summary;
+  return (
+    <>
+      {saved.isError && (
+        <p role="alert" className="text-xs leading-5 text-red-800">
+          {saved.error.message}{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void saved.refetch()}
+          >
+            Tải lại
+          </button>
+        </p>
+      )}
+      {canSwitchSummary && (
+        <label className="mb-3 flex flex-wrap items-center gap-2 text-xs text-[#517762]">
+          Xem bản tóm tắt đã lưu
+          <select
+            value={displayLanguage}
+            onChange={(event) =>
+              setSelectedLanguage(event.target.value as SummaryLanguage)
+            }
+            className="rounded-md border border-[#dce5de] bg-white px-2 py-1 text-[#294b3b]"
+          >
+            <option value="vi">Tiếng Việt</option>
+            <option value="en">Tiếng Anh</option>
+          </select>
+        </label>
+      )}
+      {text ? (
+        <p
+          className={`whitespace-pre-line [overflow-wrap:anywhere] ${compact ? "line-clamp-3" : ""}`}
+        >
+          {text}
+        </p>
+      ) : (
+        result && <p role="status">Chưa có bản tóm tắt.</p>
+      )}
+      {generation.error && <p role="alert">{generation.error.message}</p>}
+      {canGenerate ? (
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => generation.mutate()}
+        >
+          {generation.error
+            ? "Thử lại tóm tắt"
+            : sourceSummary
+              ? "Tạo lại tóm tắt"
+              : "✦ Tạo tóm tắt AI"}
+        </button>
+      ) : (
+        !result &&
+        !saved.isError && <p>Bài đã lưu chưa có nội dung gốc để tạo tóm tắt.</p>
+      )}
+    </>
   );
-  if (summary.data) {
-    return <>
-      <p className={`whitespace-pre-line [overflow-wrap:anywhere] ${compact ? "line-clamp-3" : ""}`}>{text}</p>
-      {evaluationPanel}
-    </>;
-  }
-  return <><button type="button" className={buttonClass} onClick={() => void summary.refetch()}>✦ Tạo tóm tắt AI</button>{evaluationPanel}</>;
 }

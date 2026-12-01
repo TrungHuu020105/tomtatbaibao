@@ -113,7 +113,7 @@ def make_context(row,feat):
         assert np.isfinite(ctx['matrix']).all() and np.isfinite(ctx['sim']).all()
     return ctx
 
-def select_evidence_indices(ctx,c,force_exact=False):
+def select_evidence_indices(ctx,c,force_exact=False,preferred_index=None):
     assert ctx['f'] is not None
     s=ctx['f']['sentences']; n=len(s); budget=c['budget']
     scores=np.asarray(c['weights'])@ctx['matrix']; selected=[]; active=np.ones(n,bool); redundancy=np.zeros(n)
@@ -123,6 +123,10 @@ def select_evidence_indices(ctx,c,force_exact=False):
         key=tuple(ix)
         if key not in ctx['memo']: ctx['memo'][key]=len(encode(' '.join(s[i] for i in ix)))
         return ctx['memo'][key]
+    if preferred_index is not None and measure([preferred_index])<=budget:
+        selected=[preferred_index]
+        active[preferred_index]=False
+        if c['family']=='H8': redundancy=ctx['sim'][preferred_index].copy()
     while active.any():
         priority=scores if c['family']=='H7' or not selected else c['mmr_lambda']*scores-(1-c['mmr_lambda'])*redundancy
         i=int(np.argmax(np.where(active,priority,-np.inf))); active[i]=False
@@ -131,15 +135,15 @@ def select_evidence_indices(ctx,c,force_exact=False):
             selected=ix
             if c['family']=='H8': redundancy=np.maximum(redundancy,ctx['sim'][i])
     if selected and not force_exact and ctx['fast'] and len(encode(' '.join(s[i] for i in selected)))!=measure(selected):
-        return select_evidence_indices(ctx,c,True)
+        return select_evidence_indices(ctx,c,True,preferred_index)
     return selected
 
-def evidence_for(ctx,c,force_exact=False):
+def evidence_for(ctx,c,force_exact=False,preferred_index=None):
     budget=c['budget']; article=ctx['article']; full=ctx['full']
     if full<=budget: return article,encode(article),[],False,False
     if c['family']=='H0':
         ids=direct_ids(article,budget); return tok.decode(ids,skip_special_tokens=True,clean_up_tokenization_spaces=False),ids,[],False,False
-    selected=select_evidence_indices(ctx,c,force_exact)
+    selected=select_evidence_indices(ctx,c,force_exact,preferred_index)
     if not selected:
         ids=direct_ids(article,budget); return tok.decode(ids,skip_special_tokens=True,clean_up_tokenization_spaces=False),ids,[],True,True
     ev=' '.join(ctx['f']['sentences'][i] for i in selected); ids=encode(ev)

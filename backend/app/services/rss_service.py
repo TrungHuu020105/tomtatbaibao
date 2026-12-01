@@ -1,13 +1,20 @@
 
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit
+
 import feedparser
 import requests
 import trafilatura
 from trafilatura.settings import use_config
-from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
-from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit
+
+from app.services.rss_sources import VIETNAM_TIMEZONE
+
+
+logger = logging.getLogger(__name__)
 
 
 class _ImageParser(HTMLParser):
@@ -58,7 +65,6 @@ def extract_image_url(entry):
     return None
 
 
-VIETNAM_TIMEZONE = timezone(timedelta(hours=7))
 SCAN_DOWNLOAD_CONFIG = use_config()
 SCAN_DOWNLOAD_CONFIG.set("DEFAULT", "DOWNLOAD_TIMEOUT", "8")
 
@@ -85,10 +91,7 @@ def publication_datetime(entry):
     return None
 
 
-def crawl_rss(rss_url: str, limit: int | None = 5, page: int = 1,
-              published_date: date | None = None):
-    if (limit is not None and limit < 1) or page < 1:
-        raise ValueError("limit and page must be positive")
+def fetch_feed(rss_url: str):
     response = requests.get(
         rss_url,
         timeout=15,
@@ -99,7 +102,24 @@ def crawl_rss(rss_url: str, limit: int | None = 5, page: int = 1,
     feed = feedparser.parse(response.content)
     if not feed.version:
         raise ValueError("Response is not an RSS or Atom feed")
-    entries = [entry for entry in feed.entries if entry.get("link")]
+    return feed
+
+
+def crawl_rss(rss_url: str, limit: int | None = 5, page: int = 1,
+              published_date: date | None = None, archived_articles=()):
+    if (limit is not None and limit < 1) or page < 1:
+        raise ValueError("limit and page must be positive")
+    try:
+        feed = fetch_feed(rss_url)
+        entries = [entry for entry in feed.entries if entry.get("link")]
+        source = feed.feed.get("title", "")
+    except (requests.RequestException, ValueError):
+        if not archived_articles:
+            raise
+        logger.warning("Could not fetch %s; using archived articles for %s", rss_url, published_date)
+        entries = []
+        source = ""
+
     if published_date is not None:
         filtered = []
         for entry in entries:
@@ -111,20 +131,29 @@ def crawl_rss(rss_url: str, limit: int | None = 5, page: int = 1,
                 continue
             filtered.append(entry)
         entries = filtered
-    total = len(entries)
+
+    archived_by_url = {article["url"]: article for article in archived_articles}
+    entries_by_url = {entry["link"]: entry for entry in entries}
+    urls = list(dict.fromkeys([*entries_by_url, *archived_by_url]))
+    total = len(urls)
     scan_entire_feed = limit is None
     limit = limit if limit is not None else max(1, total)
     start = (page - 1) * limit
-    page_entries = entries[start:start + limit]
-    source = feed.feed.get("title", "")
-    if scan_entire_feed and page_entries:
+    page_urls = urls[start:start + limit]
+    use_bounded_download = scan_entire_feed or published_date is not None
+    download_options = {"config": SCAN_DOWNLOAD_CONFIG} if use_bounded_download else {}
+
+    def load_article(url):
+        archived = archived_by_url.get(url)
+        if archived and (url not in entries_by_url or (archived["content"] or "").strip()):
+            return archived
+        return crawl_entry(entries_by_url[url], source, **download_options)
+
+    if use_bounded_download and len(page_urls) > 1:
         with ThreadPoolExecutor(max_workers=6) as pool:
-            articles = list(pool.map(
-                lambda entry: crawl_entry(entry, source, config=SCAN_DOWNLOAD_CONFIG),
-                page_entries,
-            ))
+            articles = list(pool.map(load_article, page_urls))
     else:
-        articles = [crawl_entry(entry, source) for entry in page_entries]
+        articles = [load_article(url) for url in page_urls]
     return {"total": total, "count": len(articles), "page": page, "limit": limit,
             "total_pages": (total + limit - 1) // limit,
             "has_next": start + limit < total, "articles": articles}

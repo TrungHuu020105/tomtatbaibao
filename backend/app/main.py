@@ -15,15 +15,21 @@ from app.services.hybrid_summary_service import (
 )
 from app.services.rss_service import crawl_rss
 from app.services.rss_sources import NewsSource, SOURCES
+from app.services.vietnamese_summary_service import vietnamese_summary_service
 
 app = FastAPI(title="HybriNews API")
 logger = logging.getLogger(__name__)
 
 
 @app.post("/api/articles/summarize", response_model=SummaryResponse, response_model_exclude_none=True)
-def summarize_article(article: SummaryRequest):
+def summarize_article(article: SummaryRequest = Body(openapi_examples={
+    "en": {"summary": "English", "value": {"language": "en", "content": "The full English article."}},
+    "vn": {"summary": "Tiếng Việt", "value": {"language": "vn", "content": "Nội dung đầy đủ của bài báo."}},
+})):
     try:
-        return SummaryResponse(**hybrid_summary_service.summarize(article.content))
+        if article.language == "en":
+            return SummaryResponse(**hybrid_summary_service.summarize(article.content))
+        return SummaryResponse(language=article.language, **vietnamese_summary_service.summarize(article.content))
     except ModelUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ArticleTooLongError as exc:
@@ -65,12 +71,7 @@ def crawl_articles(
     category: str | None = Query(default=None, description="Category ID from /api/sources"),
     published_date: date | None = Query(default=None, alias="date", description="Publication date (YYYY-MM-DD), Vietnam time"),
 ):
-    result = crawl_feed(source, category, limit, page, published_date)
-    try:
-        article_archive.save_articles(result["articles"])
-    except (psycopg.Error, ValueError):
-        logger.warning("Could not archive crawled articles", exc_info=True)
-    return result
+    return crawl_feed(source, category, limit, page, published_date)
 
 
 def crawl_feed(source, category, limit, page=1, published_date=None):
@@ -87,7 +88,13 @@ def crawl_feed(source, category, limit, page=1, published_date=None):
         rss_url = f"{config['base_url']}{category}.rss"
     try:
         if published_date is not None:
-            result = crawl_rss(rss_url, limit, page, published_date=published_date)
+            archive_category = None if category == config["default_category"] else category
+            try:
+                archived = article_archive.list_published_articles(source.value, archive_category, published_date)
+            except (psycopg.Error, ValueError):
+                logger.warning("Could not load archived articles for %s", source.value, exc_info=True)
+                archived = []
+            result = crawl_rss(rss_url, limit, page, published_date=published_date, archived_articles=archived)
         else:
             result = crawl_rss(rss_url, limit, page)
     except requests.Timeout as exc:
@@ -95,8 +102,9 @@ def crawl_feed(source, category, limit, page=1, published_date=None):
     except (requests.RequestException, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Cannot read RSS source") from exc
     for article in result["articles"]:
-        article.update(source=config["name"], source_id=source.value, category=category,
-                       category_name=config["categories"][category])
+        article.update(source=config["name"], source_id=source.value)
+        article.setdefault("category", category)
+        article.setdefault("category_name", config["categories"][category])
     return {**result, "source": source.value, "source_name": config["name"],
             "category": category, "category_name": config["categories"][category],
             "rss_url": rss_url}
@@ -158,7 +166,8 @@ def get_saved_article(url: str = Query(min_length=1, max_length=2048)):
     article = archive_operation(article_archive.get_article, url)
     if article is None:
         raise HTTPException(status_code=404, detail="Saved article not found")
-    return article
+    source = SOURCES.get(article.get("source_id"))
+    return {**article, "summary_language": source["summary_language"] if source else None}
 
 
 @app.post("/api/articles/saved/summary", response_model=SummaryResponse, response_model_exclude_none=True)
@@ -170,10 +179,13 @@ def summarize_saved_article(
     content = article["content"]
     if not content or not content.strip():
         raise HTTPException(status_code=422, detail="Saved article has no extractable content")
+    language = article["summary_language"] or request.language
     result = summarize_article(SummaryRequest(
-        title=article["title"][:1000], content=content.strip()[:60000], language=request.language,
+        title=article["title"][:1000], content=content.strip()[:60000], language=language,
     ))
-    if not archive_operation(article_archive.save_summary, url, content, request.language,
-                             result.model_dump(exclude_none=True)):
+    stored_language = "vi" if language == "vn" else language
+    stored_summary = result.model_dump(exclude_none=True)
+    stored_summary["language"] = stored_language
+    if not archive_operation(article_archive.save_summary, url, content, stored_language, stored_summary):
         raise HTTPException(status_code=409, detail="Article content changed during summarization")
     return result

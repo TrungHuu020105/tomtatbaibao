@@ -8,6 +8,7 @@ export type Article = {
   image: string;
   time: string;
   date: string;
+  publishedAt?: string;
   source: string;
   sourceUrl?: string;
   permittedContent?: string;
